@@ -18,6 +18,8 @@ import {
   SAMPLE_KEYBINDINGS,
   buildYtDlpCommand,
   calculateOllamaVram,
+  sanitizeShareState,
+  type ModeId,
   convertHtmlToMarkdown,
   detectKeybindingCollisions,
   type Quantization,
@@ -25,7 +27,6 @@ import {
   type YtDlpOptions,
 } from "./core/cliWorkbenchEngine";
 
-type ModeId = "ollama" | "startup" | "media";
 
 const SAMPLE_HTML = `<article class="docs-wrapper" data-analytics="page-12">
   <style>.docs-wrapper { font-family: sans-serif; color: #333; }</style>
@@ -43,7 +44,7 @@ const QUANTS: Quantization[] = ["Q4_K_M", "Q5_K_M", "Q8_0", "FP16"];
 
 export default function App() {
   const initial = useMemo(
-    () => decodeHashState<{ mode: ModeId; modelId: string; quant: Quantization; ctx: number; hwId: string }>(),
+    () => sanitizeShareState(decodeHashState()),
     []
   );
 

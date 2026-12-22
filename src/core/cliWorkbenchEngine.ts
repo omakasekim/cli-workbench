@@ -41,6 +41,50 @@ const BYTES_PER_PARAM: Record<Quantization, number> = {
   FP16: 2.0,
 };
 
+export const QUANTIZATIONS = Object.keys(BYTES_PER_PARAM) as Quantization[];
+export const CONTEXT_MIN = 4096;
+export const CONTEXT_MAX = 131072;
+export const DEFAULT_CONTEXT = 16384;
+
+/** Coerces any value to an integer context length inside the planner's range. */
+export function clampContext(value: unknown): number {
+  const n = typeof value === "number" ? value : Number.NaN;
+  if (!Number.isFinite(n)) return DEFAULT_CONTEXT;
+  return Math.min(CONTEXT_MAX, Math.max(CONTEXT_MIN, Math.round(n)));
+}
+
+export const MODES = ["ollama", "startup", "media"] as const;
+export type ModeId = (typeof MODES)[number];
+
+export interface ShareState {
+  mode?: ModeId;
+  modelId?: string;
+  quant?: Quantization;
+  ctx?: number;
+  hwId?: string;
+}
+
+/**
+ * Share links carry state in the URL hash, so anyone can craft one. Only values the planner knows are
+ * kept; everything else is dropped, so nothing from the link reaches a copyable command or an export.
+ */
+export function sanitizeShareState(raw: unknown): ShareState {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw as Record<string, unknown>;
+  const out: ShareState = {};
+  if (MODES.includes(r.mode as ModeId)) out.mode = r.mode as ModeId;
+  if (OLLAMA_MODELS.some((m) => m.id === r.modelId)) out.modelId = r.modelId as string;
+  if (QUANTIZATIONS.includes(r.quant as Quantization)) out.quant = r.quant as Quantization;
+  if (typeof r.ctx === "number" && Number.isFinite(r.ctx)) out.ctx = clampContext(r.ctx);
+  if (HARDWARE_TARGETS.some((h) => h.id === r.hwId)) out.hwId = r.hwId as string;
+  return out;
+}
+
+/** POSIX single-quote escaping: the result is always one literal shell word. */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 export interface VramEstimate {
   weightsGb: number;
   kvCacheGb: number;
@@ -54,11 +98,13 @@ export interface VramEstimate {
 
 export function calculateOllamaVram(
   modelId: string,
-  quant: Quantization,
-  contextTokens: number,
+  quantInput: Quantization,
+  contextInput: number,
   hardwareId: string,
   flashAttn = true
 ): VramEstimate {
+  const quant: Quantization = QUANTIZATIONS.includes(quantInput) ? quantInput : "Q4_K_M";
+  const contextTokens = clampContext(contextInput);
   const model = OLLAMA_MODELS.find((m) => m.id === modelId) ?? OLLAMA_MODELS[0];
   const hw = HARDWARE_TARGETS.find((h) => h.id === hardwareId) ?? HARDWARE_TARGETS[1];
 
@@ -175,6 +221,6 @@ export function buildYtDlpCommand(opts: YtDlpOptions): string {
   if (opts.sponsorBlock) flags.push("--sponsorblock-remove sponsor,selfpromo");
   if (opts.embedMeta) flags.push("--embed-metadata", "--embed-thumbnail");
   flags.push('-o "%(uploader)s/%(title)s [%(id)s].%(ext)s"');
-  flags.push(`"${opts.url.trim() || "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}"`);
+  flags.push(shellQuote(opts.url.trim() || "https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
   return flags.join(" \\\n  ");
 }

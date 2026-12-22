@@ -38,6 +38,8 @@ Run tests and production build:
 npm test && npm run build
 ```
 
+Share links (`#state=`) only restore known models, quantizations, hardware and a context length between 4,096 and 131,072 tokens; generated `ollama` and `yt-dlp` commands quote their inputs. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Plugin Installation
 
 Run the zero-dependency local diagnostic CLI companion:
