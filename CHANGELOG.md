@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- The command line tool now does the work: `vram`, `startup` (times and profiles your Zsh), `keys` and `md`. Before, it printed the branch name and a link.
+- The workbench reads your `zprof` output and your `keybindings.json`. The `.zshrc` block now contains the deferred loading for the items you choose.
+- Copy button for the `yt-dlp` command.
+
+### Fixed
+- Ollama: the settings were put in front of `ollama run`, where they have no effect; they belong to `ollama serve`. The setting that shrinks the cache, `OLLAMA_KV_CACHE_TYPE=q8_0`, was missing. Tags such as `gemma3:27b-q5_k_m` do not exist; the real ones are used now.
+- Ollama: weights were guessed per parameter (Qwen 14B Q8_0: 15.9 instead of 14.6 GiB) and mixed GB with GiB. They are now the published sizes. `deepseek-r1:8b` was described as the old Llama build. The cache of Gemma 3 was several times too large. The speed was a made-up factor and is now an upper limit from the memory bandwidth.
+- Security: an address such as `--exec=...` in the `yt-dlp` builder became an option that runs a program. `en.*` was not quoted, so Zsh refused the command. AV1 downloads fell back to low quality when there was no AV1.
+- HTML to Markdown lost links, images, tables, numbered and nested lists, code blocks, `h3` to `h6` and entities, took `<pre>` for `<p>` and `<link>` for `<li>`, and could hang on broken pages. New converter, checked against markdownify.
+- Key bindings: `Cmd+Shift+P` and `Shift+Cmd+P` were two keys, removed bindings counted, and bindings for different contexts were called conflicts.
+- The `.zshrc` prompt used a colour that Zsh does not have and showed `$(git_prompt_info)` as text; the powerline theme had lost its separator.
+- The grid ruler claimed 8 and 4 columns for narrow widths. Bootstrap and Tailwind have 12 at every width and different breakpoints.
+- Copy, Share and PNG export reported success even when they failed; Ctrl+R and Cmd+1 triggered the app's own shortcuts; every view exported the Ollama picture.
+
 ## [1.1.0] - 2026-12-22
 
 ### Fixed

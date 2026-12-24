@@ -1,0 +1,153 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  OLLAMA_MODELS,
+  PROMPT_THEMES,
+  breakpointsAt,
+  buildZshrc,
+  calculateOllamaVram,
+  detectKeybindingCollisions,
+  parseKeybindings,
+  parseZprof,
+} from "../src/core/cliWorkbenchEngine";
+import { htmlToMarkdown } from "../src/core/htmlToMarkdown";
+
+const home = mkdtempSync(join(tmpdir(), "cli-workbench-"));
+afterAll(() => rmSync(home, { recursive: true, force: true }));
+const env = { PATH: process.env.PATH, HOME: home, ZDOTDIR: home, TERM: "dumb" };
+const hasZsh = spawnSync("zsh", ["-c", "exit"]).status === 0;
+
+describe("Ollama memory", () => {
+  it("adds up published weights and the cache formula, in GiB", () => {
+    const f16 = calculateOllamaVram("qwen2.5-coder:32b", "Q4_K_M", 16384, "rtx4090-24", false);
+    // 2 x 64 layers x 8 heads x 128 x 16384 tokens x 2 bytes = 4 GiB
+    expect(f16.kvCacheGb).toBe(4);
+    expect(f16.weightsGb).toBe(18.49);
+    expect(calculateOllamaVram("qwen2.5-coder:32b", "Q4_K_M", 16384, "rtx4090-24", true).kvCacheGb).toBe(2.13);
+    // Gemma 3: 10 layers with the full context, 52 with 1,536 tokens.
+    expect(calculateOllamaVram("gemma3:27b", "Q4_K_M", 131072, "m4-max-64", false).kvCacheGb).toBe(Number(((2 * 16 * 128 * 2 * (10 * 131072 + 52 * 1536)) / 1024 ** 3).toFixed(2)));
+  });
+
+  it("names only builds that exist, and puts server settings on the server", () => {
+    const r = calculateOllamaVram("qwen2.5-coder:14b", "Q5_K_M", 8192, "rtx4090-24");
+    expect(r.command).toBe("ollama run qwen2.5-coder:14b-instruct-q5_K_M");
+    expect(r.serveCommand).toBe("OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve");
+    expect(calculateOllamaVram("gemma3:27b", "Q5_K_M", 8192, "rtx4090-24")).toMatchObject({ quant: "Q4_K_M", command: "ollama run gemma3:27b" });
+    for (const m of OLLAMA_MODELS) for (const b of Object.values(m.builds)) expect(b.tag.startsWith(m.id)).toBe(true);
+  });
+
+  it("the speed is a limit that never rises with size, and there is none for a model that does not fit", () => {
+    const small = calculateOllamaVram("qwen2.5-coder:32b", "Q4_K_M", 4096, "rtx4090-24");
+    expect(small.fit).toBe("FULL_GPU");
+    expect(small.maxTokPerSec).toBe(50.8);
+    const large = calculateOllamaVram("qwen2.5-coder:32b", "Q8_0", 4096, "rtx4090-24");
+    expect(large.fit).toBe("PARTIAL_OFFLOAD");
+    expect(large.maxTokPerSec).toBeLessThan(10);
+    expect(calculateOllamaVram("llama3.3:70b", "Q4_K_M", 4096, "m4-pro-24")).toMatchObject({ fit: "OOM", maxTokPerSec: 0 });
+  });
+});
+
+describe("key bindings", () => {
+  const bind = (shortcut: string, command: string, when = "") => ({ shortcut, command, when, source: "s" });
+
+  it("tells certain collisions from those that depend on the context", () => {
+    expect(detectKeybindingCollisions([bind("Shift+Cmd+P", "a"), bind("cmd+shift+p", "b", "x")])).toMatchObject([{ kind: "certain" }]);
+    expect(detectKeybindingCollisions([bind("ctrl+a", "a", "x"), bind("ctrl+a", "b", "y")])).toMatchObject([{ kind: "context" }]);
+    expect(detectKeybindingCollisions([bind("ctrl+a", "same", "x"), bind("ctrl+a", "same", "y")])).toEqual([]);
+    expect(detectKeybindingCollisions([bind("ctrl+k", "a"), bind("ctrl+k ctrl+c", "b")])).toMatchObject([{ chord: true, kind: "certain" }]);
+    expect(detectKeybindingCollisions([bind("ctrl++", "a"), bind("ctrl+=", "b")])).toEqual([]);
+  });
+
+  it("reads VS Code's file with comments and trailing commas", () => {
+    const text = `// mine\n[\n { "key": "ctrl+a", "command": "a", /* why */ "when": "x // y, ]", },\n { "key": "ctrl+a", "command": "-b" },\n {"key": 5}, null,\n]`;
+    expect(parseKeybindings(text)).toEqual([{ shortcut: "ctrl+a", source: "keybindings.json", command: "a", when: "x // y, ]" }]);
+    expect(() => parseKeybindings("{}")).toThrow(SyntaxError);
+  });
+});
+
+describe.runIf(hasZsh)("zsh", () => {
+  const zsh = (script: string) => spawnSync("zsh", ["-f", "-i", "-c", script], { env, encoding: "utf8", cwd: home });
+
+  it("every generated block runs without an error and draws its prompt", () => {
+    mkdirSync(join(home, ".nvm"), { recursive: true });
+    writeFileSync(join(home, ".nvm/nvm.sh"), 'nvm() { echo "real nvm $*"; }\n');
+    for (const theme of PROMPT_THEMES) {
+      writeFileSync(join(home, "block.zsh"), buildZshrc(theme, new Set(["nvm", "conda", "compinit"])));
+      const run = zsh('source ./block.zsh; for f in $precmd_functions; do $f; done; print -rP -- "$PROMPT"; nvm use 24; whence -w node');
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toContain("real nvm use 24");
+      expect(run.stdout).not.toContain("node: function");
+      expect(run.stdout).not.toMatch(/%[FfKk]|emerald/);
+    }
+  });
+
+  it("reads what zprof prints", () => {
+    const rows = parseZprof(zsh("zmodload zsh/zprof; inner() { sleep 0.05 }; outer() { inner; inner }; outer; zprof").stdout);
+    expect(rows.map((r) => [r.name, r.calls])).toEqual([["inner", 2], ["outer", 1]]);
+    expect(rows[0].selfMs).toBeGreaterThan(90);
+    expect(rows[1].selfMs).toBeLessThan(50);
+    expect(parseZprof("nothing")).toEqual([]);
+  });
+});
+
+describe("HTML to Markdown", () => {
+  it("gives what markitdown gives", () => {
+    for (const [html, markdown] of [
+      ["<h3>T &amp; <em>x</em></h3><p>a_b * <a href='/u?a=1&amp;b' title='t'>l</a></p>", "### T & *x*\n\na\\_b \\* [l](/u?a=1&b \"t\")"],
+      ["<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul><p>d</p>", "* a\n  + b\n* c\n\nd"],
+      ['<ol start="9"><li>x</li><li><p>y</p><p>z</p></li></ol>', "9. x\n10. y\n\n    z"],
+      ["<pre><code>if a &lt; b:\n  *c*\n</code></pre>", "```\nif a < b:\n  *c*\n```"],
+      ["<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>", "| A | B |\n| --- | --- |\n| 1 | 2 |"],
+      ["<blockquote><p>a</p><p>b</p></blockquote>", "> a\n>\n> b"],
+      ["<head><title>no</title></head><body><script>x('<p>')</script>yes<style>p{}</style></body>", "yes"],
+      ['<a href="https://e.com">https://e.com</a> <a href="javascript:alert(1)">run</a>', "<https://e.com> run"],
+    ]) expect(htmlToMarkdown(html)).toBe(markdown);
+  });
+
+  it("copes with unclosed tags, and stays fast on broken pages", () => {
+    expect(htmlToMarkdown("<p>a<p>b<ul><li>x<li>y</ul>1 < 2")).toBe("a\n\nb\n\n* x\n* y\n\n1 < 2");
+    expect(htmlToMarkdown("")).toBe("");
+    const start = performance.now();
+    for (const s of ["<", '<a "', "<!--", "<script", "<script>", "<div>", "<p", "</b>", "<ul><li>", "<li>", "&#1", "`"]) htmlToMarkdown(s.repeat(50_000));
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
+it("Bootstrap and Tailwind change at their own widths", () => {
+  expect(breakpointsAt(1199)).toEqual({ bootstrap: "lg", containerPx: 960, tailwind: "lg" });
+  expect(breakpointsAt(1200)).toEqual({ bootstrap: "xl", containerPx: 1140, tailwind: "lg" });
+  expect(breakpointsAt(400)).toEqual({ bootstrap: "xs", containerPx: 400, tailwind: "base" });
+});
+
+describe("command line", () => {
+  const cli = (args: string[], input = "") => {
+    const run = spawnSync(process.execPath, ["plugin/cli.mjs", ...args], { encoding: "utf8", input, env });
+    return { code: run.status, out: run.stdout, err: run.stderr };
+  };
+
+  it("runs each command", () => {
+    expect(JSON.parse(cli(["vram", "--model", "gemma3:27b", "--hw", "m4-max-64", "--json"]).out)).toMatchObject({ fit: "FULL_GPU", command: "ollama run gemma3:27b" });
+    expect(cli(["vram", "--model", "llama3.3:70b", "--quant", "FP16"]).code).toBe(1);
+    expect(cli(["md"], "<h1>Hi</h1>").out).toBe("# Hi\n");
+    writeFileSync(join(home, "k.json"), '[{"key":"ctrl+a","command":"a"},{"key":"ctrl+a","command":"b"}]');
+    expect(cli(["keys", join(home, "k.json")])).toMatchObject({ code: 1 });
+  });
+
+  it.runIf(hasZsh)("startup times the shell with the .zshrc in the home folder", () => {
+    writeFileSync(join(home, ".zshrc"), "slow() { sleep 0.05 }; slow\n");
+    const report = JSON.parse(cli(["startup", "--runs", "3", "--json"]).out);
+    expect(report.medianMs).toBeGreaterThan(50);
+    expect(report.functions[0].name).toBe("slow");
+  });
+
+  it("wrong usage exits with 2 and a short message", () => {
+    for (const args of [["nope"], ["vram", "--ctx", "1"], ["vram", "--ctx", "1e5"], ["vram", "--model", "x"], ["vram", "--model", "gemma3:27b", "--quant", "Q5_K_M"], ["keys"], ["keys", join(home, "none")], ["keys", "README.md"], ["md", home], ["startup", "--runs", "0"], ["vram", "extra"], ["--bogus"]]) {
+      const run = cli(args);
+      expect(run.code, args.join(" ")).toBe(2);
+      expect(run.err).toMatch(/^cli-workbench: [^\n]+\n$/);
+    }
+  });
+});

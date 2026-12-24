@@ -12,7 +12,7 @@ describe("cli-workbench engine", () => {
     const fits = calculateOllamaVram("qwen2.5-coder:14b", "Q4_K_M", 8192, "rtx4090-24", true);
     const oom = calculateOllamaVram("llama3.3:70b", "FP16", 32768, "rtx3060-12", false);
     expect(fits.fit).toBe("FULL_GPU");
-    expect(fits.estTokPerSec).toBeGreaterThan(20);
+    expect(fits.maxTokPerSec).toBeGreaterThan(20);
     expect(oom.fit).toBe("OOM");
   });
 
