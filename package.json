@@ -1,6 +1,6 @@
 {
   "name": "cli-workbench",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": false,
   "type": "module",
   "description": "Local LLM VRAM & quantization planner, Oh My Zsh/VS Code startup flamegraph & keybinding collision radar, and MarkItDown/yt-dlp studio",

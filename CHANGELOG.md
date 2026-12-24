@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - 2026-12-24
 
 ### Added
 - The command line tool now does the work: `vram`, `startup` (times and profiles your Zsh), `keys` and `md`. Before, it printed the branch name and a link.
