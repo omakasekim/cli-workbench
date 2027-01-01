@@ -61,6 +61,14 @@ describe("key bindings", () => {
     expect(detectKeybindingCollisions([bind("ctrl++", "a"), bind("ctrl+=", "b")])).toEqual([]);
   });
 
+  it("one command with two different arguments is a collision", () => {
+    const send = (text: string, when = "") => ({ key: "ctrl+l", command: "workbench.action.terminal.sendSequence", when, args: { text } });
+    const find = (...list: object[]) => detectKeybindingCollisions(parseKeybindings(JSON.stringify(list)));
+    expect(find(send("a"), send("b"))).toMatchObject([{ kind: "certain", items: [{ args: '{"text":"a"}' }, { args: '{"text":"b"}' }] }]);
+    expect(find(send("a", "x"), send("b", "y"))).toMatchObject([{ kind: "context" }]);
+    expect(find(send("a", "x"), send("a", "y"), send("a", "x"))).toEqual([]);
+  });
+
   it("reads VS Code's file with comments and trailing commas", () => {
     const text = `// mine\n[\n { "key": "ctrl+a", "command": "a", /* why */ "when": "x // y, ]", },\n { "key": "ctrl+a", "command": "-b" },\n {"key": 5}, null,\n]`;
     expect(parseKeybindings(text)).toEqual([{ shortcut: "ctrl+a", source: "keybindings.json", command: "a", when: "x // y, ]" }]);

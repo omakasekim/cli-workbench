@@ -7,6 +7,7 @@
 - HTML to Markdown took time with the square of the length for numbered lists, neighbouring lists, long table heads and spaces in code blocks: 40,000 numbered items took 26 seconds and now take 0.1.
 - HTML to Markdown followed `markitdown` only in part. An address with a space or a bracket, such as `/My File (1).html`, gave a broken link; its path is now escaped. Pictures in headings and table cells lost their address, pictures that load late (`data-src`) came out empty, and check boxes and videos were lost.
 - `md` read every page as UTF-8, so one in EUC-KR, Shift JIS, Windows-1252 or UTF-16 came out garbled. It now follows the encoding that the page names.
+- Key bindings: two bindings of one key to the same command with different arguments, such as `type` or `sendSequence`, were not reported. The arguments are now compared and shown.
 
 ## [1.2.0] - 2026-12-24
 

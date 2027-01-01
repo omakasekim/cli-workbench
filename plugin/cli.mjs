@@ -119,7 +119,7 @@ function keys([file], values) {
     data: { bindings: entries.length, collisions },
     text: [
       `${entries.length} bindings, ${certain} certain collisions, ${collisions.length - certain} that depend on the context`,
-      ...collisions.flatMap((c) => [`${c.kind.toUpperCase()} ${plain(c.shortcut)}${c.chord ? " (a chord and its first key)" : ""}`, ...c.items.map((i) => `    ${plain(i.shortcut)}  ${plain(i.command)}${i.when ? `  when ${plain(i.when)}` : ""}`)]),
+      ...collisions.flatMap((c) => [`${c.kind.toUpperCase()} ${plain(c.shortcut)}${c.chord ? " (a chord and its first key)" : ""}`, ...c.items.map((i) => `    ${plain(i.shortcut)}  ${plain(i.command)}${i.args ? ` ${plain(i.args)}` : ""}${i.when ? `  when ${plain(i.when)}` : ""}`)]),
     ].join("\n"),
     code: certain ? 1 : 0,
   };

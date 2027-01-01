@@ -278,6 +278,8 @@ export interface KeybindingEntry {
   source: string;
   command: string;
   when: string;
+  /** What the command is called with, as JSON: "type" with "a" and "type" with "b" do two things. */
+  args?: string;
 }
 
 export const SAMPLE_KEYBINDINGS: KeybindingEntry[] = [
@@ -309,6 +311,7 @@ export interface KeybindingCollision {
   chord: boolean;
 }
 
+const action = (e: KeybindingEntry) => `${e.command} ${e.args ?? ""}`;
 const always = (e: KeybindingEntry) => e.when.trim() === "" || e.when.trim() === "global";
 const overlap = (a: KeybindingEntry, b: KeybindingEntry) => always(a) || always(b) || a.when.trim() === b.when.trim();
 
@@ -323,9 +326,9 @@ export function detectKeybindingCollisions(entries: KeybindingEntry[]): Keybindi
   }
   const collisions: KeybindingCollision[] = [];
   for (const [key, own] of byKey) {
-    const items = own.filter((e, i) => own.findIndex((o) => o.command === e.command && o.when === e.when) === i);
-    if (new Set(items.map((e) => e.command)).size > 1) {
-      const certain = items.some((a, i) => items.some((b, j) => j > i && a.command !== b.command && overlap(a, b)));
+    const items = own.filter((e, i) => own.findIndex((o) => action(o) === action(e) && o.when === e.when) === i);
+    if (new Set(items.map(action)).size > 1) {
+      const certain = items.some((a, i) => items.some((b, j) => j > i && action(a) !== action(b) && overlap(a, b)));
       collisions.push({ shortcut: items[0].shortcut, items, kind: certain ? "certain" : "context", chord: false });
     }
     const first = key.split(" ")[0];
@@ -344,10 +347,10 @@ export function parseKeybindings(text: string, source = "keybindings.json"): Key
   const list: unknown = JSON.parse(json);
   if (!Array.isArray(list)) throw new SyntaxError("keybindings.json holds a list");
   return list.flatMap((e: unknown) => {
-    const { key, command, when } = (e ?? {}) as Record<string, unknown>;
+    const { key, command, when, args } = (e ?? {}) as Record<string, unknown>;
     // "-command" takes a default binding away.
     if (typeof key !== "string" || typeof command !== "string" || command.startsWith("-") || command === "") return [];
-    return [{ shortcut: key, source, command, when: typeof when === "string" ? when : "" }];
+    return [{ shortcut: key, source, command, when: typeof when === "string" ? when : "", ...(args === undefined ? {} : { args: JSON.stringify(args) }) }];
   });
 }
 

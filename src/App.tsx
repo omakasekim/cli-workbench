@@ -174,7 +174,7 @@ export default function App() {
           ``,
           ...(zprofRows.length ? zprofRows.map((x) => `- ${x.name}: ${x.selfMs} ms`) : [`- Example data: ${startupTotals.beforeMs} ms before, ${startupTotals.afterMs} ms after`]),
           ``,
-          ...collisions.map((c) => `- **${c.shortcut}** (${c.kind}): ${c.items.map((x) => x.command).join(", ")}`),
+          ...collisions.map((c) => `- **${c.shortcut}** (${c.kind}): ${c.items.map((x) => (x.args ? `${x.command} ${x.args}` : x.command)).join(", ")}`),
           ``,
         ].join("\n");
       }
@@ -491,7 +491,7 @@ export default function App() {
                     <div className="font-mono text-xs font-bold text-rose-300">{c.shortcut}: {c.items.length} bindings, {c.chord ? "a chord and its first key" : c.kind === "certain" ? "they collide" : "depends on the context"}</div>
                     <div className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-300">
                       {c.items.map((it, idx) => (
-                        <div key={idx}>• [{it.source}] {it.command} <span className="text-slate-400">{it.when && `(${it.when})`}</span></div>
+                        <div key={idx}>• [{it.source}] {it.command} {it.args} <span className="text-slate-400">{it.when && `(${it.when})`}</span></div>
                       ))}
                     </div>
                   </div>
