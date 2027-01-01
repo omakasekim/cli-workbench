@@ -38,7 +38,7 @@ flowchart LR
 - **Macs** let the GPU use about two thirds of the memory up to 36 GB, and three quarters above.
 - `OLLAMA_CONTEXT_LENGTH`, `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE` are read by `ollama serve`, not by `ollama run`. With the desktop app, set them in its environment and restart it.
 - **Tokens** are estimated at 4 characters each.
-- The Markdown equals that of markdownify 1.2.4, on which `markitdown` is built, for 12,000 random well-formed documents, blank lines and line-end spaces aside. Links with other schemes than `http`, `https` and `file` lose their target. Unclosed tags are closed as browsers do, which markdownify does not.
+- The Markdown equals that of markdownify 1.2.4, with the rules that `markitdown` adds for links, pictures and check boxes, for 24,000 random well-formed documents, blank lines and runs of spaces aside. Links with other schemes than `http`, `https` and `file` lose their target, and so do links inside code. Strikethrough is read from `<s>` and `<del>`, not from the obsolete `<strike>`. What browsers do not show (`noscript`, `template`) and the contents of `textarea` are left out. Unclosed tags are closed as browsers do, which markdownify does not.
 
 ## Quickstart
 

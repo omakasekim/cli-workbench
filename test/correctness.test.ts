@@ -107,6 +107,21 @@ describe("HTML to Markdown", () => {
     ]) expect(htmlToMarkdown(html)).toBe(markdown);
   });
 
+  it("keeps links whole, and pictures, videos and check boxes, as markitdown does", () => {
+    for (const [html, markdown] of [
+      ["<a href='/My File (1).html'>f</a>", "[f](/My%20File%20%281%29.html)"],
+      ["<a href='https://e.com/a%20b/한?q=x (y)#z'>f</a>", "[f](https://e.com/a%20b/%ED%95%9C?q=x (y)#z)"],
+      ["<a href='//e.com:80/100%/x'>f</a>", "[f](//e.com:80/100%25/x)"],
+      ["<h2><img src='a.png' alt='logo'> T</h2>", "## ![logo](a.png) T"],
+      ["<table><tr><th><img src='a.png' alt='x\ny'></th></tr></table>", "| ![x y](a.png) |\n| --- |"],
+      ["<img data-src='/real.png'><img src='data:image/gif;base64,R0lG' data-src='/late.png'>", "![](/real.png)![](/late.png)"],
+      ["<img src='data:image/gif;base64,R0lG' alt='a'>", "![a](data:image/gif;base64...)"],
+      ["<ul><li><input type=checkbox checked>a</li><li><input type='checkbox'>b <input value='no'></li></ul>", "* [x] a\n* [ ] b"],
+      ["<video src='a.mp4' poster='p.png'>v</video> <video><source src='b.mp4'>w</video> <video poster='p.png'></video>", "[![v](p.png)](a.mp4) [w](b.mp4) ![](p.png)"],
+      ["x<sub>\n2 </sub>y", "x2 y"],
+    ]) expect(htmlToMarkdown(html), html).toBe(markdown);
+  });
+
   it("reads the entities of HTML 4, and references to Windows-1252 as browsers do", () => {
     expect(htmlToMarkdown("canci&oacute;n &Aring;ngstr&ouml;m &yuml; &alpha;&Omega; &sum; &rsaquo; &lang; &nope;")).toBe("canción Ångström ÿ αΩ ∑ › ⟨ &nope;");
     expect(htmlToMarkdown("it&#146;s &#150; &#x80;5 &#133;")).toBe("it’s – €5 …");

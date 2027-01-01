@@ -238,6 +238,16 @@ const safeLink = (href: string) => {
   const scheme = /^\s*([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href.replace(/[\u0000-\u0020]/g, ""))?.[1].toLowerCase();
   return scheme === undefined || ["http", "https", "file"].includes(scheme);
 };
+/** Spaces and brackets in the path would end the link early. Only the path changes, and what is already escaped stays. */
+function escapePath(href: string): string {
+  const url = href.replace(/^[\u0000-\u0020]+/, "").replace(/[\t\r\n]/g, "");
+  const start = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?(?:\/\/[^/?#]*)?/.exec(url)![0];
+  const end = url.slice(start.length).search(/[?#]/);
+  const path = end < 0 ? url.slice(start.length) : url.slice(start.length, start.length + end);
+  const escaped = path.replace(/%[0-9a-fA-F]{2}|[^\w.~/;=-]+/g, (part) =>
+    /^%[0-9a-fA-F]{2}$/.test(part) ? part : Array.from(new TextEncoder().encode(part), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`).join(""));
+  return start + escaped + url.slice(start.length + path.length);
+}
 const titled = (target: string, title: string | undefined) => (title ? `${target} "${title.replace(/"/g, '\\"')}"` : target);
 
 function finish(node: Element, text: string, { inline, plain, list, lists }: Context, place: Place): string {
@@ -265,17 +275,31 @@ function finish(node: Element, text: string, { inline, plain, list, lists }: Con
     }
     case "a": {
       if (plain) return text;
-      const href = attrs.get("href");
-      if (!href || !safeLink(href)) return href === undefined || text.trim() === "" ? around(text, "") : text;
+      const raw = attrs.get("href");
+      if (!raw || !safeLink(raw)) return raw === undefined || text.trim() === "" ? around(text, "") : text;
+      const href = escapePath(raw);
       if (text.trim().replace(/\\_/g, "_") === href && !attrs.get("title")) return `<${href}>`;
       return around(text, "[", `](${titled(href, attrs.get("title"))})`);
     }
     case "img": {
-      const alt = attrs.get("alt") ?? "";
-      if (inline) return alt;
-      const src = attrs.get("src") ?? "";
-      return `![${alt}](${titled(src.startsWith("data:") ? `${src.split(",")[0]}...` : src, attrs.get("title"))})`;
+      const alt = (attrs.get("alt") ?? "").replace(/\n/g, " ");
+      // Pages that load pictures late keep the address in data-src and a dummy, or nothing, in src.
+      const dummy = /^(?:data:|$)/i.test(attrs.get("src") ?? "");
+      const src = (dummy && attrs.get("data-src")) || (attrs.get("src") ?? "");
+      return `![${alt}](${titled(/^data:/i.test(src) ? `${src.split(",")[0]}...` : src, attrs.get("title"))})`;
     }
+    case "input":
+      return attrs.get("type")?.toLowerCase() === "checkbox" ? (attrs.has("checked") ? "[x] " : "[ ] ") : "";
+    case "video": {
+      if (inline) return text;
+      const src = attrs.get("src") || find(node, new Set(["source"])).map((c) => attrsOf(c, "src")).find(Boolean) || "";
+      const poster = attrs.get("poster") ?? "";
+      if (src) return poster ? `[![${text}](${poster})](${src})` : `[${text}](${src})`;
+      return poster ? `![${text}](${poster})` : text;
+    }
+    case "sub":
+    case "sup":
+      return plain ? text : around(text, "");
     case "br":
       return inline ? " " : "  \n";
     case "hr":
