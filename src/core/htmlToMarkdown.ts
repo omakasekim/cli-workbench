@@ -292,8 +292,10 @@ function finish(node: Element, text: string, { inline, plain, list, lists }: Con
       return attrs.get("type")?.toLowerCase() === "checkbox" ? (attrs.has("checked") ? "[x] " : "[ ] ") : "";
     case "video": {
       if (inline) return text;
-      const src = attrs.get("src") || find(node, new Set(["source"])).map((c) => attrsOf(c, "src")).find(Boolean) || "";
-      const poster = attrs.get("poster") ?? "";
+      const raw = attrs.get("src") || find(node, new Set(["source"])).map((c) => attrsOf(c, "src")).find(Boolean) || "";
+      // The address of a video becomes a link that is clicked, so the rules for links hold.
+      const src = safeLink(raw) ? escapePath(raw) : "";
+      const poster = escapePath(attrs.get("poster") ?? "");
       if (src) return poster ? `[![${text}](${poster})](${src})` : `[${text}](${src})`;
       return poster ? `![${text}](${poster})` : text;
     }

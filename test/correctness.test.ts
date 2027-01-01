@@ -155,6 +155,8 @@ describe("HTML to Markdown", () => {
       ["<img src='data:image/gif;base64,R0lG' alt='a'>", "![a](data:image/gif;base64...)"],
       ["<ul><li><input type=checkbox checked>a</li><li><input type='checkbox'>b <input value='no'></li></ul>", "* [x] a\n* [ ] b"],
       ["<video src='a.mp4' poster='p.png'>v</video> <video><source src='b.mp4'>w</video> <video poster='p.png'></video>", "[![v](p.png)](a.mp4) [w](b.mp4) ![](p.png)"],
+      ["<video src='my clip (1).mp4' poster='p (1).png'>v</video>", "[![v](p%20%281%29.png)](my%20clip%20%281%29.mp4)"],
+      ["<video src='javascript:alert(1)'>v</video> <video><source src='java&#10;script:alert(1)'>w</video>", "v w"],
       ["x<sub>\n2 </sub>y", "x2 y"],
     ]) expect(htmlToMarkdown(html), html).toBe(markdown);
   });
