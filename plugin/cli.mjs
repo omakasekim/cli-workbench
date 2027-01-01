@@ -34,7 +34,25 @@ class UsageError extends Error {}
 
 /** Names from files must not be able to control the terminal. */
 const plain = (text) => String(text).replace(/[\p{Cc}\p{Cf}]/gu, "?");
-const read = (file) => readFileSync(file === "-" ? 0 : file, "utf8");
+const readBytes = (file) => readFileSync(file === "-" ? 0 : file);
+const read = (file) => readBytes(file).toString("utf8");
+
+/** Pages are UTF-8, or begin with the mark of UTF-16, or name their encoding in a <meta> near the start. */
+function readPage(file) {
+  const bytes = readBytes(file);
+  const mark = bytes.toString("hex", 0, 2);
+  if (mark === "fffe" || mark === "feff") return new TextDecoder(mark === "fffe" ? "utf-16le" : "utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    const label = /<meta\s[^>]*charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(bytes.toString("latin1", 0, 4096))?.[1];
+    try {
+      return new TextDecoder(label).decode(bytes);
+    } catch {
+      return new TextDecoder().decode(bytes);
+    }
+  }
+}
 
 function oneOf(value, fallback, allowed, name) {
   if (value === undefined) return fallback;
@@ -108,7 +126,7 @@ function keys([file], values) {
 }
 
 function md([file = "-"]) {
-  const data = convertHtmlToMarkdown(read(file));
+  const data = convertHtmlToMarkdown(readPage(file));
   return { data, text: data.markdown, code: 0 };
 }
 

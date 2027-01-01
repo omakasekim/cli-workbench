@@ -171,6 +171,19 @@ describe("command line", () => {
     expect(report.functions[0].name).toBe("slow");
   });
 
+  it("md reads pages in the encoding they name", () => {
+    const md = (bytes: Buffer) => {
+      writeFileSync(join(home, "page.html"), bytes);
+      return cli(["md", join(home, "page.html")]).out;
+    };
+    const hangul = Buffer.from([0xc7, 0xd1, 0xb1, 0xdb]);
+    expect(md(Buffer.concat([Buffer.from('<meta charset="euc-kr"><p>'), hangul]))).toBe("한글\n");
+    expect(md(Buffer.concat([Buffer.from('<meta http-equiv="Content-Type" content="text/html; charset=EUC-KR"><p>'), hangul]))).toBe("한글\n");
+    expect(md(Buffer.from("\ufeff<b>한글</b>", "utf16le"))).toBe("**한글**\n");
+    expect(md(Buffer.from('\ufeff<meta charset="euc-kr"><p>한글'))).toBe("한글\n");
+    expect(md(Buffer.concat([Buffer.from('<meta charset="nonsense"><p>a'), Buffer.from([0xff])]))).toBe("a\ufffd\n");
+  });
+
   it("wrong usage exits with 2 and a short message", () => {
     for (const args of [["nope"], ["vram", "--ctx", "1"], ["vram", "--ctx", "1e5"], ["vram", "--model", "x"], ["vram", "--model", "gemma3:27b", "--quant", "Q5_K_M"], ["keys"], ["keys", join(home, "none")], ["keys", "README.md"], ["md", home], ["startup", "--runs", "0"], ["vram", "extra"], ["--bogus"]]) {
       const run = cli(args);
