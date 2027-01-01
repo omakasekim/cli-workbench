@@ -76,6 +76,33 @@ describe("key bindings", () => {
   });
 });
 
+describe("deferred loading", () => {
+  // These parts of the block mean the same in Bash, so they are tested on machines without Zsh too.
+  const [shell, ...clean] = hasZsh ? ["zsh", "-f"] : ["bash", "--norc", "--noprofile"];
+  const run = (item: string, script: string, more: object = {}) =>
+    spawnSync(shell, [...clean, "-c", `${buildZshrc("minimal", new Set([item]))}\n${script}`], { env: { HOME: home, PATH: "/usr/bin:/bin", ...more }, encoding: "utf8" });
+
+  it("finds conda where its installer puts it, though it is not on the PATH", () => {
+    const bin = join(home, "miniconda3/bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "conda"), `#!/bin/sh\n[ "$*" = "shell.zsh hook" ] && echo 'conda() { echo "real conda $*"; }'\n`, { mode: 0o755 });
+    expect(run("conda", "conda activate 'my env'; conda list")).toMatchObject({ stdout: "real conda activate my env\nreal conda list\n", stderr: "" });
+    expect(run("conda", "conda info", { HOME: "/nowhere", CONDA_EXE: join(bin, "conda") })).toMatchObject({ stdout: "real conda info\n", stderr: "" });
+    expect(run("conda", "conda info", { HOME: "/nowhere", PATH: `${bin}:/usr/bin:/bin` })).toMatchObject({ stdout: "real conda info\n", stderr: "" });
+  });
+
+  it("finds nvm in its own folder and in Homebrew's", () => {
+    const [own, brew] = [join(home, "own"), join(home, "brew")];
+    mkdirSync(own);
+    mkdirSync(join(brew, "opt/nvm"), { recursive: true });
+    // Without a default version nvm.sh ends with an error; that must not load a second one.
+    writeFileSync(join(own, "nvm.sh"), 'nvm() { echo "own $*"; }; node() { echo "own node $*"; }\nreturn 3\n');
+    writeFileSync(join(brew, "opt/nvm/nvm.sh"), 'nvm() { echo "brew $* $NVM_DIR"; }\n');
+    expect(run("nvm", "nvm use 24; node 'a b'", { NVM_DIR: own, HOMEBREW_PREFIX: brew })).toMatchObject({ stdout: "own use 24\nown node a b\n", stderr: "" });
+    expect(run("nvm", "nvm use 24", { HOMEBREW_PREFIX: brew, HOME: "/nowhere" })).toMatchObject({ stdout: "brew use 24 /nowhere/.nvm\n", stderr: "" });
+  });
+});
+
 describe.runIf(hasZsh)("zsh", () => {
   const zsh = (script: string) => spawnSync("zsh", ["-f", "-i", "-c", script], { env, encoding: "utf8", cwd: home });
 
