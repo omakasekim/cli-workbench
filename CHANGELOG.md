@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- HTML to Markdown knew 70 named entities, so `canci&oacute;n` or `&alpha;` stayed as they were; now all 252 of HTML 4. References such as `&#146;`, common in pages from older Word versions, became invisible control characters instead of `’`.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

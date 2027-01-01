@@ -107,6 +107,11 @@ describe("HTML to Markdown", () => {
     ]) expect(htmlToMarkdown(html)).toBe(markdown);
   });
 
+  it("reads the entities of HTML 4, and references to Windows-1252 as browsers do", () => {
+    expect(htmlToMarkdown("canci&oacute;n &Aring;ngstr&ouml;m &yuml; &alpha;&Omega; &sum; &rsaquo; &lang; &nope;")).toBe("canción Ångström ÿ αΩ ∑ › ⟨ &nope;");
+    expect(htmlToMarkdown("it&#146;s &#150; &#x80;5 &#133;")).toBe("it’s – €5 …");
+  });
+
   it("copes with unclosed tags, and stays fast on broken pages", () => {
     expect(htmlToMarkdown("<p>a<p>b<ul><li>x<li>y</ul>1 < 2")).toBe("a\n\nb\n\n* x\n* y\n\n1 < 2");
     expect(htmlToMarkdown("")).toBe("");
