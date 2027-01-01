@@ -112,6 +112,14 @@ describe("HTML to Markdown", () => {
     expect(htmlToMarkdown("it&#146;s &#150; &#x80;5 &#133;")).toBe("it’s – €5 …");
   });
 
+  it("takes long lists, tables and code blocks in linear time", () => {
+    const n = 20_000;
+    const start = performance.now();
+    expect(htmlToMarkdown(`<ol>${"<li>x</li>".repeat(n)}</ol>`).endsWith(`\n${n}. x`)).toBe(true);
+    for (const html of [`${"<ul><li>a</li></ul>x".repeat(n)}`, `<table><thead>${"<tr><td>x</td></tr>".repeat(n)}</thead></table>`, `<pre>a${" ".repeat(5 * n)}b${"\n".repeat(5 * n)}c</pre>`]) htmlToMarkdown(html);
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
   it("copes with unclosed tags, and stays fast on broken pages", () => {
     expect(htmlToMarkdown("<p>a<p>b<ul><li>x<li>y</ul>1 < 2")).toBe("a\n\nb\n\n* x\n* y\n\n1 < 2");
     expect(htmlToMarkdown("")).toBe("");

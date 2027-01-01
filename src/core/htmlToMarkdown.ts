@@ -176,7 +176,10 @@ function around(text: string, before: string, after = before): string {
   return inner ? `${text.startsWith(" ") ? " " : ""}${before}${inner}${after}${text.endsWith(" ") ? " " : ""}` : "";
 }
 
-function render(node: Element, context: Context): string {
+/** Where an element stands in its parent: its place among all children, and the number of list items before it. */
+interface Place { index: number; items: number }
+
+function render(node: Element, context: Context, place: Place): string {
   const { name, children } = node;
   const inside: Context = {
     inline: context.inline || HEADING.test(name) || name === "td" || name === "th",
@@ -186,10 +189,12 @@ function render(node: Element, context: Context): string {
     lists: context.lists + (name === "ul" ? 1 : 0),
   };
   const parts: string[] = [];
+  let items = 0;
   children.forEach((child, i) => {
     const [before, after] = [children[i - 1], children[i + 1]];
     if (isElement(child)) {
-      parts.push(render(child, inside));
+      parts.push(render(child, inside, { index: i, items }));
+      if (child.name === "li") items++;
       return;
     }
     const atEdge = BLOCK.has(name) && (i === 0 || i === children.length - 1);
@@ -212,7 +217,7 @@ function render(node: Element, context: Context): string {
     for (const part of parts) {
       if (part === "") continue;
       const lead = part.length - part.replace(/^\n+/, "").length;
-      const body = part.slice(lead).replace(/\n+$/, "");
+      const body = part.slice(lead).replace(/(?<!\n)\n+$/, "");
       const trail = lead === part.length ? 0 : part.length - lead - body.length;
       const joined = breaks > 0 && lead > 0 ? Math.min(2, Math.max(breaks, lead)) : breaks + lead;
       if (body === "") {
@@ -225,7 +230,7 @@ function render(node: Element, context: Context): string {
     }
     text = out.join("") + "\n".repeat(breaks);
   }
-  return finish(node, text, context);
+  return finish(node, text, context, place);
 }
 
 /** Links that a page may run as a script are dropped, as markitdown does. */
@@ -235,7 +240,7 @@ const safeLink = (href: string) => {
 };
 const titled = (target: string, title: string | undefined) => (title ? `${target} "${title.replace(/"/g, '\\"')}"` : target);
 
-function finish(node: Element, text: string, { inline, plain, list, lists }: Context): string {
+function finish(node: Element, text: string, { inline, plain, list, lists }: Context, place: Place): string {
   const { name, attrs, parent } = node;
   const block = (s: string) => (inline ? ` ${s} ` : s ? `\n\n${s}\n\n` : "");
   const level = HEADING.exec(name);
@@ -295,7 +300,7 @@ function finish(node: Element, text: string, { inline, plain, list, lists }: Con
       return quoted ? `\n${quoted.split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n")}\n\n` : "\n";
     }
     case "pre":
-      return text ? `\n\n\`\`\`\n${text.replace(/^[ \n]*\n/, "").replace(/[ \n]+$/, "")}\n\`\`\`\n\n` : "";
+      return text ? `\n\n\`\`\`\n${text.replace(/^[ \n]*\n/, "").replace(/(?<![ \n])[ \n]+$/, "")}\n\`\`\`\n\n` : "";
     case "dt":
       return inline ? ` ${oneLine(text.trim())} ` : text.trim() ? `\n\n${oneLine(text.trim())}\n` : "\n";
     case "dd":
@@ -304,7 +309,10 @@ function finish(node: Element, text: string, { inline, plain, list, lists }: Con
     case "ol": {
       if (list) return `\n${text.trimEnd()}`;
       const siblings = parent?.children ?? [];
-      const next = siblings.slice(siblings.indexOf(node) + 1).find((c) => isElement(c) || c.trim() !== "");
+      // Two texts never stand side by side, so this looks at two siblings at most.
+      let i = place.index + 1;
+      while (i < siblings.length && !isElement(siblings[i]) && (siblings[i] as string).trim() === "") i++;
+      const next: Child | undefined = siblings[i];
       const separate = next !== undefined && !(isElement(next) && (next.name === "ul" || next.name === "ol"));
       return `\n\n${text}${separate ? "\n" : ""}`;
     }
@@ -314,7 +322,7 @@ function finish(node: Element, text: string, { inline, plain, list, lists }: Con
       let bullet = `${"*+-"[(Math.max(1, lists) - 1) % 3]} `;
       if (parent?.name === "ol") {
         const start = /^\d{1,9}$/.test(attrsOf(parent, "start")) ? Number(attrsOf(parent, "start")) : 1;
-        bullet = `${start + parent.children.filter((c) => isElement(c) && c.name === "li").indexOf(node)}. `;
+        bullet = `${start + place.items}. `;
       }
       return `${bullet}${eachLine(item, " ".repeat(bullet.length)).slice(bullet.length)}\n`;
     }
@@ -332,14 +340,14 @@ const attrsOf = (node: Element, key: string) => node.attrs.get(key) ?? "";
 const span = (cell: Element) => (/^\d+$/.test(attrsOf(cell, "colspan")) ? Math.max(1, Math.min(1000, Number(attrsOf(cell, "colspan")))) : 1);
 
 function tableRow(row: Element, text: string): string {
-  const cells = find(row, new Set(["td", "th"]));
   const parent = row.parent!;
-  const isFirst = parent.children.find(isElement) === row;
+  if (parent.children.find(isElement) !== row) return `|${text}\n`;
+  const cells = find(row, new Set(["td", "th"]));
   const columns = cells.reduce((n, c) => n + span(c), 0);
   const rule = `| ${Array(columns).fill("---").join(" | ")} |\n`;
   const heads = cells.every((c) => c.name === "th") || (parent.name === "thead" && find(parent, new Set(["tr"])).length === 1);
-  if (isFirst && heads) return `|${text}\n${rule}`;
-  const headMissing = isFirst && (parent.name !== "tbody" || find(parent.parent!, new Set(["thead"])).length === 0 || parent.parent!.children.find(isElement) === parent);
+  if (heads) return `|${text}\n${rule}`;
+  const headMissing = parent.name !== "tbody" || find(parent.parent!, new Set(["thead"])).length === 0 || parent.parent!.children.find(isElement) === parent;
   // Markdown has no table without a header, so an empty one is written.
   return `${headMissing ? `| ${Array(columns).fill("").join(" | ")} |\n${rule}` : ""}|${text}\n`;
 }
@@ -347,5 +355,5 @@ function tableRow(row: Element, text: string): string {
 export function htmlToMarkdown(html: string): string {
   const root = parse(html);
   const body = find(root, new Set(["body"]))[0] ?? root;
-  return render(body, { inline: false, plain: false, pre: false, list: false, lists: 0 }).trim();
+  return render(body, { inline: false, plain: false, pre: false, list: false, lists: 0 }, { index: 0, items: 0 }).trim();
 }

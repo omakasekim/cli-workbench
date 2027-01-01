@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
-- HTML to Markdown knew 70 named entities, so `canci&oacute;n` or `&alpha;` stayed as they were; now all 252 of HTML 4. References such as `&#146;`, common in pages from older Word versions, became invisible control characters instead of `’`.
+- HTML to Markdown knew 58 named entities, so `canci&oacute;n` or `&alpha;` stayed as they were; now all 252 of HTML 4. References such as `&#146;`, common in pages from older Word versions, became invisible control characters instead of `’`.
+- HTML to Markdown took time with the square of the length for numbered lists, neighbouring lists, long table heads and spaces in code blocks: 40,000 numbered items took 26 seconds and now take 0.1.
 
 ## [1.2.0] - 2026-12-24
 
