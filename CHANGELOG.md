@@ -9,6 +9,7 @@
 - `md` read every page as UTF-8, so one in EUC-KR, Shift JIS, Windows-1252 or UTF-16 came out garbled. It now follows the encoding that the page names.
 - Key bindings: two bindings of one key to the same command with different arguments, such as `type` or `sendSequence`, were not reported. The arguments are now compared and shown.
 - The `.zshrc` block: the deferred `conda` ended in "command not found" unless conda was on the PATH already, which only the replaced `conda init` lines do for Miniconda, Anaconda and Miniforge. It now looks in their folders. The deferred `nvm` now also finds the one from Homebrew.
+- A share link opened in a tab that already showed the workbench changed the address and nothing else. The view now follows it.
 
 ## [1.2.0] - 2026-12-24
 

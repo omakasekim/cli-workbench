@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { decodeHashState, encodeHashState, onHashState } from "../src/components/WorkbenchShell";
 import { buildYtDlpCommand, calculateOllamaVram, sanitizeShareState } from "../src/core/cliWorkbenchEngine";
 
 describe("untrusted input cannot reach the copyable shell commands", () => {
@@ -35,5 +36,32 @@ describe("untrusted input cannot reach the copyable shell commands", () => {
     expect(ok).toEqual({ mode: "ollama", modelId: "gemma3:27b", quant: "Q8_0", ctx: 32768, hwId: "m4-max-64" });
     expect(sanitizeShareState({ ctx: 10 ** 9 }).ctx).toBe(131072);
     expect(sanitizeShareState(null)).toEqual({});
+  });
+});
+
+describe("share links", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("come back as they were written, also in a tab that is open already", () => {
+    const page = Object.assign(new EventTarget(), { location: { hash: "" } });
+    vi.stubGlobal("window", page);
+    const seen: unknown[] = [];
+    const stop = onHashState((state) => seen.push(sanitizeShareState(state)));
+    const visit = (hash: string) => {
+      page.location.hash = hash;
+      page.dispatchEvent(new Event("hashchange"));
+    };
+    const states = [
+      { mode: "startup", modelId: "llama3.3:70b", quant: "Q5_K_M", ctx: 65536, hwId: "m2-ultra-192", q8Cache: false },
+      { mode: "ollama", modelId: "gemma3:27b", quant: "FP16", ctx: 4096, hwId: "rtx3060-12", q8Cache: true },
+    ];
+    for (const state of states) visit(encodeHashState(state));
+    expect(seen).toEqual(states);
+    expect(decodeHashState()).toEqual(states[1]);
+    for (const broken of ["", "#state=", "#state=%%%", "#state=bm90IGpzb24", "#other"]) visit(broken);
+    expect(seen).toHaveLength(2);
+    stop();
+    visit(encodeHashState(states[0]));
+    expect(seen).toHaveLength(2);
   });
 });

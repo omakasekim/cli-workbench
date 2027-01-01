@@ -60,7 +60,17 @@ export function decodeHashState<T extends Record<string, unknown>>(): Partial<T>
   }
 }
 
-function encodeHashState(obj: Record<string, unknown>): string {
+/** A share link that is opened in a tab that already shows the workbench only changes the hash; nothing is loaded again. */
+export function onHashState(apply: (state: Record<string, unknown>) => void): () => void {
+  const changed = () => {
+    const state = decodeHashState();
+    if (state) apply(state);
+  };
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
+
+export function encodeHashState(obj: Record<string, unknown>): string {
   const b64 = btoa(encodeURIComponent(JSON.stringify(obj)))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")

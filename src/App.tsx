@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -10,7 +10,7 @@ import {
   Terminal,
   Video,
 } from "lucide-react";
-import { WorkbenchShell, decodeHashState, type ExportBundle, type PaletteAction } from "./components/WorkbenchShell";
+import { WorkbenchShell, decodeHashState, onHashState, type ExportBundle, type PaletteAction } from "./components/WorkbenchShell";
 import {
   ASSUMED_RAM_GB,
   ASSUMED_RAM_GBS,
@@ -64,6 +64,19 @@ export default function App() {
   const [hwId, setHwId] = useState<string>(initial.hwId ?? HARDWARE_TARGETS[1].id);
   const [q8Cache, setQ8Cache] = useState(initial.q8Cache ?? true);
   const [copied, setCopied] = useState("");
+  useEffect(
+    () =>
+      onHashState((raw) => {
+        const s = sanitizeShareState(raw);
+        if (s.mode !== undefined) setMode(s.mode);
+        if (s.modelId !== undefined) setModelId(s.modelId);
+        if (s.quant !== undefined) setQuant(s.quant);
+        if (s.ctx !== undefined) setCtxLen(s.ctx);
+        if (s.hwId !== undefined) setHwId(s.hwId);
+        if (s.q8Cache !== undefined) setQ8Cache(s.q8Cache);
+      }),
+    []
+  );
 
   // Mode 2: Startup Flamegraph & Prompt Builder
   const [spans, setSpans] = useState<StartupSpan[]>(DEFAULT_STARTUP_SPANS);
